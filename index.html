@@ -260,9 +260,10 @@ input[type=text]{text-transform:uppercase}
       </div>
       <div id="medidas" style="display:none">
         <div class="pill" id="badge">—</div>
+        <div class="card-title">Medidas interiores finales</div>
         <div class="row2">
-          <div class="field"><label>Ancho (m)</label><input type="number" id="ancho" step="0.01" min="0" placeholder="0.00" oninput="calcPreview()"></div>
-          <div class="field"><label>Alto (m)</label><input type="number" id="alto" step="0.01" min="0" placeholder="0.00" oninput="calcPreview()"></div>
+          <div class="field"><label for="ancho">Ancho (cm)</label><input type="number" id="ancho" inputmode="decimal" step="0.01" min="0.01" placeholder="60" oninput="calcPreview()"></div>
+          <div class="field"><label for="alto">Alto (cm)</label><input type="number" id="alto" inputmode="decimal" step="0.01" min="0.01" placeholder="90" oninput="calcPreview()"></div>
         </div>
       </div>
     </div>
@@ -274,7 +275,7 @@ input[type=text]{text-transform:uppercase}
 
     <div id="preview-box" style="display:none;background:#FFF5F8;border:1.5px solid var(--pink);border-radius:var(--r);padding:14px 16px;margin-bottom:10px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-        <span style="font-size:13px;color:var(--text2);font-weight:500">Precio calculado</span>
+        <span style="font-size:13px;color:var(--text2);font-weight:500">Precio calculado<br><span id="preview-medidas"></span></span>
         <span id="preview-base" style="font-size:16px;font-weight:600;font-family:'DM Mono',monospace;color:var(--text2)">$0</span>
       </div>
       <div style="display:flex;gap:8px;align-items:flex-end;margin-bottom:10px">
@@ -720,7 +721,7 @@ async function saveCotizacionSheets(cot){
     // Construir resumen de marcos para Excel
     const marcosResumen=cot.marcos.map((m,i)=>{
       const extNombres=m.extras.map(e=>e.n).join(', ');
-      return `Pieza ${i+1}: ${m.moldura} ${m.l1}m×${m.l2}m${extNombres?' ('+extNombres+')':''}${m.conIva?' c/IVA':''} = $${m.total}`;
+      return `Pieza ${i+1}: ${m.moldura} ${medidasEnCm(m.l1,m.l2)}${extNombres?' ('+extNombres+')':''}${m.conIva?' c/IVA':''} = $${m.total}`;
     }).join(' | ');
     const params=new URLSearchParams({
       action:'saveCotizacion',
@@ -905,10 +906,10 @@ function renderExtras(){
           <span class="extra-name">${e.n}</span>
         </div>
         <div class="extra-body">
-          <div class="extra-fhint">lado × lado × $${e.p}/m²</div>
+          <div class="extra-fhint">Tarifa de $${e.p}/m²</div>
           <div class="row2">
-            <div class="field"><label>Ancho (m)</label><input type="number" id="ea_${e.id}" step="0.01" min="0" placeholder="0.00" oninput="updExtra('${e.id}')" onclick="event.stopPropagation()"></div>
-            <div class="field"><label>Alto (m)</label><input type="number" id="eb_${e.id}" step="0.01" min="0" placeholder="0.00" oninput="updExtra('${e.id}')" onclick="event.stopPropagation()"></div>
+            <div class="field"><label for="ea_${e.id}">Ancho (cm)</label><input type="number" id="ea_${e.id}" inputmode="decimal" step="0.01" min="0.01" placeholder="60" oninput="updExtra('${e.id}')" onclick="event.stopPropagation()"></div>
+            <div class="field"><label for="eb_${e.id}">Alto (cm)</label><input type="number" id="eb_${e.id}" inputmode="decimal" step="0.01" min="0.01" placeholder="90" oninput="updExtra('${e.id}')" onclick="event.stopPropagation()"></div>
           </div>
         </div>`;
     } else {
@@ -941,9 +942,20 @@ function togExtra(id){
   }
   calcPreview();
 }
+// Se capturan centímetros. El cálculo y el historial conservan los metros originales.
+function leerMetros(id){
+  const cm=document.getElementById(id).valueAsNumber;
+  return Number.isFinite(cm)&&cm>0 ? cm/100 : 0;
+}
+
+function medidasEnCm(anchoM,altoM){
+  const cm=m=>Number((m*100).toFixed(6));
+  return `${cm(anchoM)} × ${cm(altoM)} cm`;
+}
+
 function updExtra(id){
-  exst[id].a=parseFloat(document.getElementById('ea_'+id).value)||0;
-  exst[id].b=parseFloat(document.getElementById('eb_'+id).value)||0;
+  exst[id].a=leerMetros('ea_'+id);
+  exst[id].b=leerMetros('eb_'+id);
   calcPreview();
 }
 
@@ -970,8 +982,8 @@ function calcMarco(m,l1,l2,ex,ajusteExtra,redondeo){
 
 function calcPreview(){
   if(!sel)return;
-  const l1=parseFloat(document.getElementById('ancho').value)||0;
-  const l2=parseFloat(document.getElementById('alto').value)||0;
+  const l1=leerMetros('ancho');
+  const l2=leerMetros('alto');
   const ok=l1&&l2;
   document.getElementById('preview-box').style.display=ok?'block':'none';
   document.getElementById('btn-agregar-marco').style.display=ok?'block':'none';
@@ -979,7 +991,8 @@ function calcPreview(){
     const ajuste=document.getElementById('ajuste-extra').value;
     const redondeo=document.getElementById('ajuste-redondeo').value;
     const r=calcMarco(sel,l1,l2,exst,ajuste,redondeo);
-    const ivaLabel=r.conIva?' (c/IVA)':'';
+    const ivaLabel=r.conIva?' (sin IVA)':'';
+    document.getElementById('preview-medidas').textContent=medidasEnCm(l1,l2);
     document.getElementById('preview-base').textContent=fmt(r.subtotalSinIva)+ivaLabel;
     document.getElementById('preview-val').textContent=fmt(r.total);
   }
@@ -987,9 +1000,9 @@ function calcPreview(){
 
 function agregarMarco(){
   if(!sel)return;
-  const l1=parseFloat(document.getElementById('ancho').value)||0;
-  const l2=parseFloat(document.getElementById('alto').value)||0;
-  if(!l1||!l2){alert('Ingresa las medidas.');return;}
+  const l1=leerMetros('ancho');
+  const l2=leerMetros('alto');
+  if(!l1||!l2){alert('Ingresa las medidas interiores finales en centímetros.');return;}
   const ajuste=document.getElementById('ajuste-extra').value;
   const redondeo=document.getElementById('ajuste-redondeo').value;
   const r=calcMarco(sel,l1,l2,exst,ajuste,redondeo);
@@ -1020,7 +1033,7 @@ function renderCarrito(){
       <div class="ci-num">${i+1}</div>
       <div class="ci-info">
         <div class="ci-title">Marco ${item.moldura}${ivaTag}</div>
-        <div class="ci-desc">${item.l1}m × ${item.l2}m${extDesc}</div>
+        <div class="ci-desc">${medidasEnCm(item.l1,item.l2)}${extDesc}</div>
       </div>
       <span class="ci-price">${fmt(item.total)}</span>
       <button class="ci-del" onclick="quitarMarco(${i})">✕</button>`;
@@ -1029,8 +1042,8 @@ function renderCarrito(){
   let html='';
   carrito.forEach((item,i)=>{
     html+=`<div class="ri-section"><div class="ri-marco-title">Marco ${i+1}${item.conIva?' · c/IVA':''}</div>
-      <div class="ri-line"><span>Moldura ${item.moldura} (${item.l1}m × ${item.l2}m)</span><span>${fmt(item.precioMarcoBase)}</span></div>`;
-    item.extras.forEach(e=>{html+=`<div class="ri-line"><span>${e.n}${e.tipo==='area'?' ('+e.a+'m × '+e.b+'m)':''}</span><span>${fmt(e.v)}</span></div>`;});
+      <div class="ri-line"><span>Moldura ${item.moldura} (${medidasEnCm(item.l1,item.l2)})</span><span>${fmt(item.precioMarcoBase)}</span></div>`;
+    item.extras.forEach(e=>{html+=`<div class="ri-line"><span>${e.n}${e.tipo==='area'?' ('+medidasEnCm(e.a,e.b)+')':''}</span><span>${fmt(e.v)}</span></div>`;});
     if(item.conIva) html+=`<div class="ri-line" style="opacity:.7"><span>IVA 16%</span><span>+${fmt(item.ivaImporte)}</span></div>`;
     if(item.ajuste>0) html+=`<div class="ri-line" style="opacity:.7"><span>Ajuste</span><span>+${fmt(item.ajuste)}</span></div>`;
     html+=`<div class="ri-line subtotal"><span>Total pieza ${i+1}</span><span>${fmt(item.total)}</span></div>`;
@@ -1075,8 +1088,8 @@ function renderVistaInterna(cot){
   let html='';
   cot.marcos.forEach((item,i)=>{
     html+=`<div class="ri-section"><div class="ri-marco-title">Marco ${i+1}${item.conIva?' · c/IVA':''}</div>
-      <div class="ri-line"><span>Moldura ${item.moldura} (${item.l1}m × ${item.l2}m)</span><span>${fmt(item.precioMarcoBase)}</span></div>`;
-    item.extras.forEach(e=>{html+=`<div class="ri-line"><span>${e.n}${e.tipo==='area'?' ('+e.a+'m × '+e.b+'m)':''}</span><span>${fmt(e.v)}</span></div>`;});
+      <div class="ri-line"><span>Moldura ${item.moldura} (${medidasEnCm(item.l1,item.l2)})</span><span>${fmt(item.precioMarcoBase)}</span></div>`;
+    item.extras.forEach(e=>{html+=`<div class="ri-line"><span>${e.n}${e.tipo==='area'?' ('+medidasEnCm(e.a,e.b)+')':''}</span><span>${fmt(e.v)}</span></div>`;});
     if(item.conIva) html+=`<div class="ri-line" style="opacity:.7"><span>IVA 16%</span><span>+${fmt(item.ivaImporte)}</span></div>`;
     html+=`<div class="ri-line subtotal"><span>Total pieza ${i+1}</span><span>${fmt(item.total)}</span></div>`;
     html+='</div>';
@@ -1102,7 +1115,7 @@ function renderVistaCliente(cot){
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px">
         <div>
           <span class="doc-item-num" style="display:inline">Pieza ${i+1}</span>
-          <span class="doc-item-medida" style="display:inline;margin-left:6px">${item.l1} m × ${item.l2} m</span>
+          <span class="doc-item-medida" style="display:inline;margin-left:6px">${medidasEnCm(item.l1,item.l2)}</span>
         </div>
         <span style="font-family:'DM Mono',monospace;font-size:15px;font-weight:700;white-space:nowrap">${fmt(item.total)}</span>
       </div>
@@ -1154,8 +1167,8 @@ function compartirWA(){
   if(c.cliente.tel) txt+=`Tel: ${c.cliente.tel}\n`;
   txt+=`\n`;
   c.marcos.forEach((item,i)=>{
-    txt+=`*Pieza ${i+1} — ${item.l1}m × ${item.l2}m*\n• Marco moldura ${item.moldura}\n`;
-    item.extras.forEach(e=>{txt+=`• ${e.n}${e.tipo==='area'?' ('+e.a+'m × '+e.b+'m)':''}\n`;});
+    txt+=`*Pieza ${i+1} — ${medidasEnCm(item.l1,item.l2)}*\n• Marco moldura ${item.moldura}\n`;
+    item.extras.forEach(e=>{txt+=`• ${e.n}${e.tipo==='area'?' ('+medidasEnCm(e.a,e.b)+')':''}\n`;});
     txt+=`\n`;
   });
   txt+=`*TOTAL: ${fmt(c.total)}*\n`;
