@@ -547,12 +547,22 @@ const DEF={
   ]
 };
 
+// Lista de tienda del 17/12/2026. Solo corregir las dos filas antiguas
+// mientras la publicación de Molduras conserve esos valores en metros.
+function corregirDesperdicioOrtega(filas){
+  for(const fila of filas){
+    if(fila.c==='P35' && fila.p===183.64 && fila.d===0.32 && fila.m===3) fila.d=0.48;
+    if(fila.c==='P36' && fila.p===86.69 && fila.d===0.36 && fila.m===3) fila.d=0.32;
+  }
+  return filas;
+}
+
 let D=JSON.parse(JSON.stringify(DEF));
 let historial=[];
 let cotActual=null;
 
 (async function init(){
-  try{const r=localStorage.getItem(SK);if(r){const s=JSON.parse(r);if(s.pwd)D.pwd=s.pwd;if(s.molduras?.length)D.molduras=s.molduras;if(s.extras?.length)D.extras=s.extras;}}catch(e){}
+  try{const r=localStorage.getItem(SK);if(r){const s=JSON.parse(r);if(s.pwd)D.pwd=s.pwd;if(s.molduras?.length)D.molduras=corregirDesperdicioOrtega(s.molduras);if(s.extras?.length)D.extras=s.extras;}}catch(e){}
   try{const h=localStorage.getItem(SKH);if(h)historial=JSON.parse(h);}catch(e){}
   // Garantizar URLs hardcodeadas en localStorage
   localStorage.setItem(SK_SHEETS, SHEET_URL);
@@ -666,7 +676,7 @@ async function cargarDesdeSheets(silencioso=false){
     }
 
   // Aplicar lo que se encontró
-    if(molduras&&molduras.length){D.molduras=molduras;}
+    if(molduras&&molduras.length){D.molduras=corregirDesperdicioOrtega(molduras);}
     if(extras&&extras.length){D.extras=extras;}
     if(!molduras&&!extras) throw new Error('No se reconoció el formato del Sheet');
 
