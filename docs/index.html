@@ -260,6 +260,7 @@ input[type=text]{text-transform:uppercase}
       </div>
       <div id="medidas" style="display:none">
         <div class="pill" id="badge">—</div>
+        <p class="extra-fhint">Medida interior del marco en metros, incluidos los márgenes.</p>
         <div class="row2">
           <div class="field"><label>Ancho (m)</label><input type="number" id="ancho" step="0.01" min="0" placeholder="0.00" oninput="calcPreview()"></div>
           <div class="field"><label>Alto (m)</label><input type="number" id="alto" step="0.01" min="0" placeholder="0.00" oninput="calcPreview()"></div>
@@ -270,6 +271,7 @@ input[type=text]{text-transform:uppercase}
     <div class="card" id="extras-card" style="display:none">
       <div class="card-title">Extras para este marco</div>
       <div id="extras-list"></div>
+      <small id="aviso-medidas" style="color:var(--red)" role="status" hidden>Completa las medidas positivas de cada pieza en metros, con hasta cuatro decimales.</small>
     </div>
 
     <div id="preview-box" style="display:none;background:#FFF5F8;border:1.5px solid var(--pink);border-radius:var(--r);padding:14px 16px;margin-bottom:10px">
@@ -838,6 +840,7 @@ function goClienteScreen(){
   const tel=document.getElementById('cli-tel').value.trim();
   const prev=document.getElementById('cliente-resumen-preview');
   if(prev) prev.innerHTML='<strong>'+nom+'</strong>'+(tel?' &nbsp;·&nbsp; '+tel:'');
+  updSaldo();
   show('s-cliente');
 }
 
@@ -928,6 +931,36 @@ function renderExtras(){
           <span class="extra-name">${e.n}</span>
         </div>`;
     }
+    if(e.tipo==='area'&&['vsenc','maria','foam'].includes(e.id)){
+      const cuerpo=item.querySelector('.extra-body');
+      const vidrio=e.id==='vsenc';
+      const cantidad=document.createElement('select');
+      cantidad.id='piezas_'+e.id;
+      cantidad.setAttribute('aria-label',vidrio?'Cantidad de vidrios':'Cantidad de capas de '+e.n);
+      cantidad.style.marginTop='8px';
+      const etiquetas=vidrio?['Un vidrio','Doble vidrio · 2 piezas iguales']:['Sencilla · 1 capa','Doble · 2 capas','Triple · 3 capas'];
+      etiquetas.forEach((txt,i)=>cantidad.add(new Option(txt,String(i+1))));
+      const mas=document.createElement('div');
+      cuerpo.insertBefore(cantidad,cuerpo.querySelector('.row2'));
+      cuerpo.appendChild(mas);
+      cantidad.onchange=()=>{
+        mas.replaceChildren();
+        if(!vidrio){
+          for(let i=1;i<Number(cantidad.value);i++){
+            const fila=cuerpo.querySelector('.row2').cloneNode(true);
+            const campos=fila.querySelectorAll('input');
+            Array.from(campos).forEach((inp,j)=>{
+              const antes=exst[e.id].adicionales?.[i-1];
+              inp.id+='_'+i;
+              inp.value=(j?antes?.b:antes?.a)||'';
+            });
+            fila.querySelectorAll('label').forEach(l=>l.textContent='Capa '+(i+1)+' · '+l.textContent);
+            mas.appendChild(fila);
+          }
+        }
+        updExtra(e.id);
+      };
+    }
     list.appendChild(item);
   });
 }
@@ -954,35 +987,71 @@ function togExtra(id){
 function updExtra(id){
   exst[id].a=parseFloat(document.getElementById('ea_'+id).value)||0;
   exst[id].b=parseFloat(document.getElementById('eb_'+id).value)||0;
+  const cantidad=Number(document.getElementById('piezas_'+id)?.value||1);
+  exst[id].adicionales=Array.from({length:cantidad-1},(_,i)=>{
+    const sufijo=id==='vsenc'?'':'_'+(i+1);
+    return {a:Number(document.getElementById('ea_'+id+sufijo).value)||0,
+            b:Number(document.getElementById('eb_'+id+sufijo).value)||0};
+  });
   calcPreview();
 }
 
 function calcMarco(m,l1,l2,ex,ajusteExtra,redondeo){
-  const perim=(l1+l2)*2, pd=perim+(+m.d||0), precioMarcoBase=pd*(+m.p||0)*(+m.m||1);
-  let subtotalExtras=0;
+  // Cuatro decimales de metro representan centésimas de cm.
+  // El marco se redondea una vez al centavo, antes de sumar el carrito.
+  const fijo=(n,scale)=>BigInt(Math.round(Number(n)*scale));
+  const metros=n=>fijo(n,10000), dinero=n=>fijo(n,100);
+  const w=metros(l1),h=metros(l2);
+  const base=(2n*(w+h)+metros(m.d||0))*dinero(m.p||0)*dinero(+m.m||1);
+  const precioMarcoBase=Number(base)/1e8;
+  let suplemento=0n;
   const extras=[];
-  D.extras.filter(e=>e.on).forEach(e=>{
-    if(!ex[e.id]?.on)return;
-    const v=e.tipo==='area'?(ex[e.id].a||0)*(ex[e.id].b||0)*e.p:e.p;
-    subtotalExtras+=v;
-    extras.push({n:e.n,v,a:ex[e.id].a||0,b:ex[e.id].b||0,tipo:e.tipo});
-  });
-  const subtotalSinIva=precioMarcoBase+subtotalExtras;
-  const conIva=ex['__iva']?.on||false;
+  for(const e of D.extras){
+    const extra=ex[e.id];
+    if(!e.on||!extra?.on)continue;
+    const piezas=e.tipo==='area'?[extra,...(extra.adicionales||[])]:[extra];
+    for(const [i,pieza] of piezas.entries()){
+      const a=pieza.a||0,b=pieza.b||0;
+      const bruto=(e.tipo==='area'?metros(a)*metros(b):100000000n)*dinero(e.p);
+      suplemento+=bruto;
+      const n=e.n+(piezas.length>1?' '+(i+1):'');
+      extras.push({n,v:Number(bruto)/1e10,a,b,tipo:e.tipo});
+    }
+  }
+  const subtotalExtras=Number(suplemento)/1e10;
+  const neto=base*100n+suplemento;
+  const subtotalSinIva=Number(neto)/1e10;
+  const conIva=ex.__iva?.on||false;
   const ivaImporte=conIva?subtotalSinIva*0.16:0;
   const subtotalSinAjuste=subtotalSinIva+ivaImporte;
   const ajuste=parseFloat(ajusteExtra)||0;
-  let total=subtotalSinAjuste+ajuste;
-  const red=parseInt(redondeo)||0;
-  if(red>0) total=Math.ceil(total/red)*red;
+  const paso=BigInt(parseInt(redondeo)||0)*100n;
+  const bruto=neto*(conIva?116n:100n)+dinero(ajuste)*10000000000n;
+  const den=10000000000n;
+  const negativo=bruto<0n;
+  const abs=negativo?-bruto:bruto;
+  const cent=paso>0n?(negativo?-(abs/(den*paso)):((abs+den*paso-1n)/(den*paso)))*paso:
+      (negativo?-1n:1n)*((abs+den/2n)/den);
+  const total=Number(cent)/100;
   return{precioMarcoBase,subtotalExtras,subtotalSinIva,conIva,ivaImporte,subtotalSinAjuste,ajuste,total,extras,l1,l2};
 }
 
+function completas(l1,l2){
+  const medida=n=>Number.isFinite(n)&&n>0&&n<=99.9999&&Math.abs(n*10000-Math.round(n*10000))<1e-7;
+  return medida(l1)&&medida(l2)&&D.extras.every(e=>{
+    const extra=exst[e.id];
+    return !e.on||!extra?.on||e.tipo!=='area'||[extra,...(extra.adicionales||[])].every(p=>medida(p.a)&&medida(p.b));
+  });
+}
+function totalMarcos(){
+  return carrito.reduce((s,i)=>s+Math.round(i.total*100),0)/100;
+}
 function calcPreview(){
   if(!sel)return;
   const l1=parseFloat(document.getElementById('ancho').value)||0;
   const l2=parseFloat(document.getElementById('alto').value)||0;
-  const ok=l1&&l2;
+  const ok=completas(l1,l2);
+  document.getElementById('aviso-medidas').hidden=ok||!(l1&&l2);
   document.getElementById('preview-box').style.display=ok?'block':'none';
   document.getElementById('btn-agregar-marco').style.display=ok?'block':'none';
   if(ok){
@@ -999,7 +1068,7 @@ function agregarMarco(){
   if(!sel)return;
   const l1=parseFloat(document.getElementById('ancho').value)||0;
   const l2=parseFloat(document.getElementById('alto').value)||0;
-  if(!l1||!l2){alert('Ingresa las medidas.');return;}
+  if(!completas(l1,l2)){alert('Revisa las medidas del marco y de cada pieza.');return;}
   const ajuste=document.getElementById('ajuste-extra').value;
   const redondeo=document.getElementById('ajuste-redondeo').value;
   const r=calcMarco(sel,l1,l2,exst,ajuste,redondeo);
@@ -1020,9 +1089,8 @@ function renderCarrito(){
   if(!carrito.length){wrap.style.display='none';rbox.style.display='none';return;}
   wrap.style.display='block';rbox.style.display='block';
   el.innerHTML='';
-  let grand=0;
+  const grand=totalMarcos();
   carrito.forEach((item,i)=>{
-    grand+=item.total;
     const div=document.createElement('div');div.className='carrito-item';
     const extDesc=item.extras.length?' · '+item.extras.map(e=>e.n).join(', '):'';
     const ivaTag=item.conIva?' <span style="font-size:10px;background:#FFF0F4;color:var(--pink);border:1px solid #F5C0D0;padding:1px 6px;border-radius:8px;vertical-align:middle">IVA</span>':'';
@@ -1048,13 +1116,13 @@ function renderCarrito(){
   });
   html+=`<div class="ri-grand"><span class="ri-grand-lbl">Total cotización</span><span class="ri-grand-val">${fmt(grand)}</span></div>`;
   document.getElementById('resumen-interno-content').innerHTML=html;
-  document.getElementById('folio-badge').textContent='#'+nextFolio().str;
+  document.getElementById('folio-badge').textContent='Cotizando: '+document.getElementById('cli-nombre').value.trim();
 }
 
 function quitarMarco(i){carrito.splice(i,1);renderCarrito();}
 
 function updSaldo(){
-  const total=carrito.reduce((s,i)=>s+i.total,0);
+  const total=totalMarcos();
   const ant=parseFloat(document.getElementById('cli-anticipo').value)||0;
   document.getElementById('cli-saldo').value=fmt(Math.max(0,total-ant));
 }
@@ -1065,9 +1133,10 @@ async function generarCotizacion(){
   const tel=document.getElementById('cli-tel').value.trim();
   const obs=document.getElementById('cli-obs').value.trim();
   const anticipo=parseFloat(document.getElementById('cli-anticipo').value)||0;
-  const subtotal=carrito.reduce((s,i)=>s+i.total,0);
+  const subtotal=totalMarcos();
   const total=subtotal;
-  const saldo=Math.max(0,total-anticipo);
+  if(!Number.isFinite(anticipo)||anticipo<0||anticipo>total||Math.abs(anticipo*100-Math.round(anticipo*100))>1e-7){alert('Revisa el anticipo. No puede superar el total ni llevar más de dos decimales.');return;}
+  const saldo=(Math.round(total*100)-Math.round(anticipo*100))/100;
   const folio=await nextFolio();
   const fecha=new Date().toLocaleDateString('es-MX',{day:'2-digit',month:'long',year:'numeric'});
   cotActual={num:folio.num,folio:folio.str,fecha,cliente:{nombre,tel,obs},marcos:JSON.parse(JSON.stringify(carrito)),subtotal,total,anticipo,saldo,estado:'pendiente',ts:Date.now()};
