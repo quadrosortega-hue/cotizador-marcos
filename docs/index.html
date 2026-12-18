@@ -276,7 +276,7 @@ input[type=text]{text-transform:uppercase}
 
     <div id="preview-box" style="display:none;background:#FFF5F8;border:1.5px solid var(--pink);border-radius:var(--r);padding:14px 16px;margin-bottom:10px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-        <span style="font-size:13px;color:var(--text2);font-weight:500">Precio calculado</span>
+        <span style="font-size:13px;color:var(--text2);font-weight:500">Subtotal sin IVA</span>
         <span id="preview-base" style="font-size:16px;font-weight:600;font-family:'DM Mono',monospace;color:var(--text2)">$0</span>
       </div>
       <div style="display:flex;gap:8px;align-items:flex-end;margin-bottom:10px">
@@ -295,7 +295,7 @@ input[type=text]{text-transform:uppercase}
         </div>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid #F5C0D0;padding-top:10px">
-        <span style="font-size:13px;color:var(--pink);font-weight:600">Precio final este marco</span>
+        <span style="font-size:13px;color:var(--pink);font-weight:600" id="etiqueta-total-marco">Total de este marco</span>
         <span id="preview-val" style="font-size:22px;font-weight:700;font-family:'DM Mono',monospace;color:var(--pink)">$0</span>
       </div>
     </div>
@@ -1058,8 +1058,8 @@ function calcPreview(){
     const ajuste=document.getElementById('ajuste-extra').value;
     const redondeo=document.getElementById('ajuste-redondeo').value;
     const r=calcMarco(sel,l1,l2,exst,ajuste,redondeo);
-    const ivaLabel=r.conIva?' (c/IVA)':'';
-    document.getElementById('preview-base').textContent=fmt(r.subtotalSinIva)+ivaLabel;
+    document.getElementById('etiqueta-total-marco').textContent=r.conIva?'Total del marco con IVA':'Total del marco sin IVA';
+    document.getElementById('preview-base').textContent=fmt(r.subtotalSinIva);
     document.getElementById('preview-val').textContent=fmt(r.total);
   }
 }
