@@ -538,12 +538,12 @@ const DEF={
     {c:'BASTIDOR',p:60,d:0.15,m:3}
   ],
   extras:[
-    {id:'vsenc',n:'Vidrio sencillo',p:860,tipo:'area',on:true},
-    {id:'vanti',n:'Vidrio antireflejante/espejo',p:1200,tipo:'area',on:true},
-    {id:'vmuseo',n:'Vidrio de museo',p:9500,tipo:'area',on:true},
-    {id:'maria',n:'Marialuisa',p:700,tipo:'area',on:true},
-    {id:'foam',n:'Foamboard',p:800,tipo:'area',on:true},
-    {id:'espejo',n:'Espejo',p:750,tipo:'area',on:true},
+    {id:'vsenc',n:'Vidrio sencillo',p:900,tipo:'area',on:true},
+    {id:'vanti',n:'Vidrio antirreflejante',p:1200,tipo:'area',on:true},
+    {id:'vmuseo',n:'Vidrio de museo',p:15000,tipo:'area',on:true},
+    {id:'maria',n:'María Luisa de cartón',p:500,tipo:'area',on:true},
+    {id:'foam',n:'María Luisa de Foam Board',p:700,tipo:'area',on:true},
+    {id:'espejo',n:'Espejo',p:1200,tipo:'area',on:true},
     {id:'herrajes',n:'Herrajes',p:140,tipo:'fijo',on:true}
   ]
 };
@@ -558,12 +558,25 @@ function corregirDesperdicioOrtega(filas){
   return filas;
 }
 
+// Las seis tarifas de material se actualizan juntas. No cambiar el historial ni los demás extras.
+function materialesOrtega(filas,revision) {
+  const ids = ['vsenc','vanti','vmuseo','espejo','maria','foam'];
+  const oficiales = new Map(DEF.extras.filter(e=>ids.includes(e.id)).map(e=>[e.id,e]));
+  const anteriores = {vsenc:860,vanti:1200,vmuseo:9500,espejo:750,maria:700,foam:800};
+  return filas.map(e=>{
+    const tarifa=oficiales.get(e.id);
+    if(!tarifa || revision==='materiales-2026-12-18')return e;
+    if(revision==='hoja' && Number(e.p)!==anteriores[e.id] && Number(e.p)!==tarifa.p)return e;
+    return {...e,n:tarifa.n,p:tarifa.p,tipo:tarifa.tipo};
+  });
+}
 let D=JSON.parse(JSON.stringify(DEF));
+D.versionMateriales='materiales-2026-12-18';
 let historial=[];
 let cotActual=null;
 
 (async function init(){
-  try{const r=localStorage.getItem(SK);if(r){const s=JSON.parse(r);if(s.pwd)D.pwd=s.pwd;if(s.molduras?.length)D.molduras=corregirDesperdicioOrtega(s.molduras);if(s.extras?.length)D.extras=s.extras;}}catch(e){}
+  try{const r=localStorage.getItem(SK);if(r){const s=JSON.parse(r);if(s.pwd)D.pwd=s.pwd;if(s.molduras?.length)D.molduras=corregirDesperdicioOrtega(s.molduras);if(s.extras?.length)D.extras=materialesOrtega(s.extras,s.versionMateriales);}}catch(e){}
   try{const h=localStorage.getItem(SKH);if(h)historial=JSON.parse(h);}catch(e){}
   // Garantizar URLs hardcodeadas en localStorage
   localStorage.setItem(SK_SHEETS, SHEET_URL);
@@ -678,7 +691,7 @@ async function cargarDesdeSheets(silencioso=false){
 
   // Aplicar lo que se encontró
     if(molduras&&molduras.length){D.molduras=corregirDesperdicioOrtega(molduras);}
-    if(extras&&extras.length){D.extras=extras;}
+    if(extras&&extras.length){D.extras=materialesOrtega(extras,'hoja');}
     if(!molduras&&!extras) throw new Error('No se reconoció el formato del Sheet');
 
     saveConfig();
