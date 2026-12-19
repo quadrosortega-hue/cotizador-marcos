@@ -543,7 +543,7 @@ const DEF={
     {id:'vanti',n:'Vidrio antirreflejante',p:1200,tipo:'area',on:true},
     {id:'vmuseo',n:'Vidrio de museo',p:15000,tipo:'area',on:true},
     {id:'maria',n:'María Luisa de cartón',p:500,tipo:'area',on:true},
-    {id:'foam',n:'María Luisa de Foam Board',p:700,tipo:'area',on:true},
+    {id:'foam',n:'María Luisa de Foam Board',p:800,tipo:'area',on:true},
     {id:'espejo',n:'Espejo',p:1200,tipo:'area',on:true},
     {id:'herrajes',n:'Herrajes',p:140,tipo:'fijo',on:true}
   ]
@@ -563,16 +563,16 @@ function corregirDesperdicioOrtega(filas){
 function materialesOrtega(filas,revision) {
   const ids = ['vsenc','vanti','vmuseo','espejo','maria','foam'];
   const oficiales = new Map(DEF.extras.filter(e=>ids.includes(e.id)).map(e=>[e.id,e]));
-  const anteriores = {vsenc:860,vanti:1200,vmuseo:9500,espejo:750,maria:700,foam:800};
+  const anteriores = {vsenc:860,vanti:1200,vmuseo:9500,espejo:750,maria:700,foam:700};
   return filas.map(e=>{
     const tarifa=oficiales.get(e.id);
-    if(!tarifa || revision==='materiales-2026-12-18')return e;
+    if(!tarifa || revision==='materiales-2026-12-18-2')return e;
     if(revision==='hoja' && Number(e.p)!==anteriores[e.id] && Number(e.p)!==tarifa.p)return e;
     return {...e,n:tarifa.n,p:tarifa.p,tipo:tarifa.tipo};
   });
 }
 let D=JSON.parse(JSON.stringify(DEF));
-D.versionMateriales='materiales-2026-12-18';
+D.versionMateriales='materiales-2026-12-18-2';
 let historial=[];
 let cotActual=null;
 
