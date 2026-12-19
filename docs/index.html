@@ -738,7 +738,7 @@ async function saveCotizacionSheets(cot){
       action:'saveCotizacion',
       folio:cot.folio,
       fecha:cot.fecha,
-      cliente:cot.cliente.nombre||'',
+      cliente:nombreCliente(cot.cliente.nombre),
       telefono:cot.cliente.tel||'',
       total:cot.total||0,
       anticipo:cot.anticipo||0,
@@ -766,7 +766,7 @@ async function cargarHistorialSheets(){
     // Merge con historial local — Sheets es la fuente de verdad para estado
     const sheetMap={};
     rows.slice(1).forEach(r=>{
-      if(r[0]) sheetMap[r[0]]={folio:r[0],fecha:r[1],estado:r[7]||'pendiente',total:r[4],anticipo:r[5],saldo:r[6],cliente:{nombre:r[2],tel:r[3]}};
+      if(r[0]) sheetMap[r[0]]={folio:r[0],fecha:r[1],estado:r[7]||'pendiente',total:r[4],anticipo:r[5],saldo:r[6],cliente:{nombre:nombreCliente(r[2]),tel:r[3]}};
     });
     // Actualizar estado en historial local desde Sheets
     historial.forEach(h=>{
@@ -822,13 +822,27 @@ function switchViewTab(t){
 
 let sel=null,exst={},carrito=[],ivaActivo=false;
 
+function nombreCliente(valor) {
+  const enlaces = new Set('de del la las los y e da do dos das di du van von'.split(' '));
+  const palabras = String(valor ?? '').normalize('NFC').trim().split(/\s+/u);
+  const inicial = p => /^(?:(?:Mc|Mac|De|Le|La)[A-ZÁÉÍÓÚÜÑ][a-záéíóúüñ]+|II|III|IV|VI|VII|VIII|IX)$/.test(p)
+    ? p : p.charAt(0).toUpperCase() + p.slice(1).toLowerCase();
+  return palabras.map((p,i) => i && i < palabras.length-1 && enlaces.has(p.toLowerCase())
+    ? p.toLowerCase() : p.replace(/\p{L}+/gu,inicial)).join(' ');
+}
+
+
+function nombreVisible(nombre) {
+  return nombreCliente(nombre).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+document.getElementById('cli-nombre').addEventListener('blur',function(){this.value=nombreCliente(this.value)});
 function checkClienteOk(){
-  const nom=document.getElementById('cli-nombre').value.trim();
+  const nom=nombreCliente(document.getElementById('cli-nombre').value);
   document.getElementById('btn-iniciar-cotizacion').disabled=!nom;
 }
 
 function iniciarCotizacion(){
-  const nom=document.getElementById('cli-nombre').value.trim();
+  const nom=nombreCliente(document.getElementById('cli-nombre').value);
   if(!nom){alert('Ingresa el nombre del cliente.');document.getElementById('cli-nombre').focus();return;}
   document.getElementById('card-cliente-inicio').style.display='none';
   document.getElementById('cotizador-body').style.display='block';
@@ -836,10 +850,10 @@ function iniciarCotizacion(){
 }
 
 function goClienteScreen(){
-  const nom=document.getElementById('cli-nombre').value.trim();
+  const nom=nombreCliente(document.getElementById('cli-nombre').value);
   const tel=document.getElementById('cli-tel').value.trim();
   const prev=document.getElementById('cliente-resumen-preview');
-  if(prev) prev.innerHTML='<strong>'+nom+'</strong>'+(tel?' &nbsp;·&nbsp; '+tel:'');
+  if(prev) prev.innerHTML='<strong>'+nombreVisible(nom)+'</strong>'+(tel?' &nbsp;·&nbsp; '+tel:'');
   updSaldo();
   show('s-cliente');
 }
@@ -1116,7 +1130,7 @@ function renderCarrito(){
   });
   html+=`<div class="ri-grand"><span class="ri-grand-lbl">Total cotización</span><span class="ri-grand-val">${fmt(grand)}</span></div>`;
   document.getElementById('resumen-interno-content').innerHTML=html;
-  document.getElementById('folio-badge').textContent='Cotizando: '+document.getElementById('cli-nombre').value.trim();
+  document.getElementById('folio-badge').textContent='Cotizando: '+nombreCliente(document.getElementById('cli-nombre').value);
 }
 
 function quitarMarco(i){carrito.splice(i,1);renderCarrito();}
@@ -1128,7 +1142,7 @@ function updSaldo(){
 }
 
 async function generarCotizacion(){
-  const nombre=document.getElementById('cli-nombre').value.trim();
+  const nombre=nombreCliente(document.getElementById('cli-nombre').value);
   if(!nombre){alert('Ingresa el nombre del cliente.');document.getElementById('cli-nombre').focus();return;}
   const tel=document.getElementById('cli-tel').value.trim();
   const obs=document.getElementById('cli-obs').value.trim();
@@ -1208,7 +1222,7 @@ function renderVistaCliente(cot){
     </div>
     <div class="doc-cliente-section">
       <div class="doc-cli-label">Estimado cliente</div>
-      <div class="doc-cli-nombre">${cot.cliente.nombre}</div>
+      <div class="doc-cli-nombre">${nombreVisible(cot.cliente.nombre)}</div>
       ${cot.cliente.tel?`<div class="doc-cli-tel">${cot.cliente.tel}</div>`:''}
     </div>
     <div class="doc-conceptos-title"><span>Descripción</span><span>Servicio de enmarcado</span></div>
@@ -1229,7 +1243,7 @@ function compartirWA(){
   if(!cotActual)return;
   const c=cotActual;
   let txt=`*CUADROS ORTEGA*\n*Cotización #${c.folio}*\nFecha: ${c.fecha}\n\n`;
-  txt+=`*Cliente:* ${c.cliente.nombre}\n`;
+  txt+=`*Cliente:* ${nombreCliente(c.cliente.nombre)}\n`;
   if(c.cliente.tel) txt+=`Tel: ${c.cliente.tel}\n`;
   txt+=`\n`;
   c.marcos.forEach((item,i)=>{
@@ -1329,7 +1343,7 @@ function renderHist(){
       <div class="hist-top">
         <div>
           <div class="hist-folio">#${cot.folio}</div>
-          <div class="hist-cliente">${cot.cliente.nombre}</div>
+          <div class="hist-cliente">${nombreVisible(cot.cliente.nombre)}</div>
           <div class="hist-tel">${cot.cliente.tel||'Sin teléfono'}</div>
         </div>
         <div style="text-align:right">
